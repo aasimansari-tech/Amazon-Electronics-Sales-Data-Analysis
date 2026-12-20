@@ -1,0 +1,611 @@
+"""Interactive Business Intelligence & EDA Dashboard for Amazon Electronics Sales."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import plotly.express as px
+import plotly.graph_objects as go
+import streamlit as st
+
+from src.data_generator import generate_raw_sales_data
+from src.eda_insights import (
+    TIER_ORDER,
+    compute_category_efficiency,
+    compute_category_tier_matrix,
+    compute_correlation_matrix,
+    compute_descriptive_stats,
+    compute_hourly_profile,
+    compute_monthly_timeseries,
+    generate_strategic_insights,
+)
+from src.preprocessing import clean_and_preprocess
+from src.visualizations import generate_all_figures
+
+
+PROJECT_ROOT = Path(__file__).resolve().parent
+
+st.set_page_config(
+    page_title="Amazon Electronics BI & EDA",
+    page_icon="⚡",
+    layout="wide",
+    initial_sidebar_state="expanded",
+)
+
+CUSTOM_CSS = """
+<style>
+/* Crisp Light Executive Theme */
+.stApp {
+    background: #F8FAFC;
+    color: #0F172A;
+}
+
+/* Sidebar styling */
+[data-testid="stSidebar"] {
+    background-color: #FFFFFF;
+    border-right: 1px solid #E2E8F0;
+}
+
+/* Hero Banner */
+.hero-banner {
+    background: linear-gradient(135deg, #EFF6FF 0%, #F0F9FF 55%, #ECFDF5 100%);
+    border: 1px solid #BAE6FD;
+    border-radius: 16px;
+    padding: 1.5rem 2rem;
+    margin-bottom: 1.25rem;
+    box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04);
+}
+.hero-title {
+    font-size: 1.9rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    color: #0F172A;
+    margin: 0 0 0.35rem 0;
+}
+.hero-subtitle {
+    color: #475569;
+    font-size: 0.98rem;
+    margin: 0;
+}
+
+/* KPI Cards */
+.kpi-card {
+    background: #FFFFFF;
+    border: 1px solid #E2E8F0;
+    border-radius: 14px;
+    padding: 1.1rem 1.25rem;
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+    transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+.kpi-card:hover {
+    transform: translateY(-2px);
+    border-color: #0284C7;
+    box-shadow: 0 6px 18px rgba(2, 132, 199, 0.10);
+}
+.kpi-label {
+    font-size: 0.78rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: #64748B;
+    margin-bottom: 0.35rem;
+}
+.kpi-value {
+    font-size: 1.65rem;
+    font-weight: 800;
+    color: #0F172A;
+    line-height: 1.2;
+}
+.kpi-delta {
+    font-size: 0.82rem;
+    font-weight: 600;
+    margin-top: 0.35rem;
+    color: #059669;
+}
+.kpi-delta-amber {
+    color: #D97706;
+}
+
+/* Recommendation Cards */
+.rec-card {
+    background: #FFFFFF;
+    border: 1px solid #E2E8F0;
+    border-left: 4px solid #0284C7;
+    border-radius: 12px;
+    padding: 1.15rem 1.35rem;
+    margin-bottom: 0.9rem;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+}
+.rec-card-high {
+    border-left-color: #059669;
+}
+.rec-card-medium {
+    border-left-color: #D97706;
+}
+.badge {
+    display: inline-block;
+    padding: 0.18rem 0.55rem;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+.badge-high {
+    background: #D1FAE5;
+    color: #065F46;
+    border: 1px solid #A7F3D0;
+}
+.badge-medium {
+    background: #FEF3C7;
+    color: #92400E;
+    border: 1px solid #FDE68A;
+}
+
+/* Tabs */
+.stTabs [data-baseweb="tab-list"] {
+    gap: 8px;
+    background-color: #FFFFFF;
+    padding: 6px;
+    border-radius: 12px;
+    border: 1px solid #E2E8F0;
+    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.03);
+}
+.stTabs [data-baseweb="tab"] {
+    border-radius: 8px;
+    padding: 8px 16px;
+    color: #475569;
+    font-weight: 600;
+}
+.stTabs [aria-selected="true"] {
+    background-color: #EFF6FF !important;
+    color: #0284C7 !important;
+}
+</style>
+"""
+st.markdown(CUSTOM_CSS, unsafe_allow_html=True)
+
+PLOTLY_LAYOUT = dict(
+    template="plotly_white",
+    paper_bgcolor="#FFFFFF",
+    plot_bgcolor="#FFFFFF",
+    font=dict(family="Inter, sans-serif", color="#0F172A"),
+    margin=dict(l=20, r=60, t=52, b=20),
+)
+
+
+@st.cache_data(show_spinner=False)
+def load_and_process_synthetic(n_rows: int, seed: int, remove_outliers: bool):
+    raw_df = generate_raw_sales_data(n_rows=n_rows, seed=seed)
+    clean_df, flagged_df, report = clean_and_preprocess(
+        raw_df, remove_outliers=remove_outliers
+    )
+    return raw_df, clean_df, flagged_df, report
+
+
+@st.cache_data(show_spinner=False)
+def process_uploaded_csv(file_bytes: bytes, remove_outliers: bool):
+    from io import BytesIO
+    raw_df = pd.read_csv(BytesIO(file_bytes))
+    clean_df, flagged_df, report = clean_and_preprocess(
+        raw_df, remove_outliers=remove_outliers
+    )
+    return raw_df, clean_df, flagged_df, report
+
+
+# --- Sidebar ---
+with st.sidebar:
+    st.markdown("## ⚡ Pipeline Controls")
+    data_source = st.radio(
+        "Dataset Source",
+        ["Synthetic Amazon Electronics Logs", "Upload Custom CSV"],
+        index=0,
+    )
+
+    uploaded_file = None
+    n_rows = 25000
+    seed = 42
+    if data_source == "Synthetic Amazon Electronics Logs":
+        n_rows = st.slider("Raw Dataset Size (rows)", 5000, 50000, 25000, step=5000)
+        seed = st.number_input("Random Seed", min_value=1, max_value=9999, value=42)
+    else:
+        uploaded_file = st.file_uploader("Upload Sales CSV", type=["csv"])
+
+    st.markdown("---")
+    st.markdown("### 🧹 Statistical Integrity")
+    apply_iqr = st.toggle(
+        "Apply IQR Outlier Removal (1.5 × IQR)",
+        value=True,
+        help="Flags and removes extreme unit_price and order_quantity outliers using IQR = Q3 - Q1.",
+    )
+
+if uploaded_file is not None:
+    raw_df, clean_df, flagged_df, report = process_uploaded_csv(
+        uploaded_file.getvalue(), remove_outliers=apply_iqr
+    )
+else:
+    raw_df, clean_df, flagged_df, report = load_and_process_synthetic(
+        n_rows=n_rows, seed=int(seed), remove_outliers=apply_iqr
+    )
+
+# Dynamic Sidebar Filters
+with st.sidebar:
+    st.markdown("---")
+    st.markdown("### 🎛️ Segment Filters")
+    all_years = sorted(clean_df["order_year"].unique().tolist())
+    sel_years = st.multiselect("Order Year", all_years, default=all_years)
+
+    all_cats = sorted(clean_df["sub_category"].unique().tolist())
+    sel_cats = st.multiselect("Electronics Sub-Category", all_cats, default=all_cats)
+
+    all_regions = sorted(clean_df["customer_region"].unique().tolist())
+    sel_regions = st.multiselect("Customer Region", all_regions, default=all_regions)
+
+    available_tiers = [t for t in TIER_ORDER if t in clean_df["pricing_tier"].unique()]
+    sel_tiers = st.multiselect("Pricing Tier", available_tiers, default=available_tiers)
+
+filtered_df = clean_df[
+    clean_df["order_year"].isin(sel_years)
+    & clean_df["sub_category"].isin(sel_cats)
+    & clean_df["customer_region"].isin(sel_regions)
+    & clean_df["pricing_tier"].isin(sel_tiers)
+].copy()
+
+# Hero Header
+st.markdown(
+    """
+    <div class="hero-banner">
+        <div class="hero-title">Amazon Electronics Sales BI &amp; EDA Pipeline</div>
+        <p class="hero-subtitle">
+            End-to-end data cleansing, IQR statistical integrity, customer behavioral profiling, and strategic capital-efficiency analytics.
+        </p>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
+
+if filtered_df.empty:
+    st.warning("No records match the current filter selection. Please broaden your sidebar filters.")
+    st.stop()
+
+# Compute analytical tables
+desc_stats = compute_descriptive_stats(filtered_df)
+cat_eff = compute_category_efficiency(filtered_df)
+cat_tier = compute_category_tier_matrix(filtered_df)
+hourly = compute_hourly_profile(filtered_df)
+monthly = compute_monthly_timeseries(filtered_df)
+corr = compute_correlation_matrix(filtered_df)
+insights = generate_strategic_insights(filtered_df)
+kpis = insights["kpis"]
+
+# Tabs
+tab_exec, tab_clean, tab_eda, tab_strategy, tab_export = st.tabs([
+    "📊 Executive Overview",
+    "🧹 Cleansing & IQR Integrity",
+    "🔍 Customer Profiling & EDA",
+    "🚀 Strategic Insights",
+    "🖼️ Figures & Data Explorer",
+])
+
+# ==============================================================================
+# TAB 1: EXECUTIVE OVERVIEW
+# ==============================================================================
+with tab_exec:
+    c1, c2, c3, c4, c5 = st.columns(5)
+    c1.markdown(
+        f"""
+        <div class="kpi-card">
+            <div class="kpi-label">Net Revenue</div>
+            <div class="kpi-value">${kpis['total_net_revenue']:,.0f}</div>
+            <div class="kpi-delta">Q4 Seasonal Lift: +{kpis['q4_revenue_lift_pct']}%</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    c2.markdown(
+        f"""
+        <div class="kpi-card">
+            <div class="kpi-label">Gross Profit</div>
+            <div class="kpi-value">${kpis['total_profit']:,.0f}</div>
+            <div class="kpi-delta">Margin: {kpis['overall_margin_pct']}%</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    c3.markdown(
+        f"""
+        <div class="kpi-card">
+            <div class="kpi-label">Orders &amp; Units</div>
+            <div class="kpi-value">{kpis['total_orders']:,}</div>
+            <div class="kpi-delta">{kpis['total_units_sold']:,} units sold</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    c4.markdown(
+        f"""
+        <div class="kpi-card">
+            <div class="kpi-label">Avg Order Value</div>
+            <div class="kpi-value">${kpis['avg_order_value']:,.2f}</div>
+            <div class="kpi-delta kpi-delta-amber">Peak: {kpis['peak_hours']}</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    c5.markdown(
+        f"""
+        <div class="kpi-card">
+            <div class="kpi-label">Customer Sentiment</div>
+            <div class="kpi-value">{kpis['avg_review_score']:.2f} ★</div>
+            <div class="kpi-delta">Conv. Rate: {kpis['avg_conversion_pct']:.2f}%</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    st.markdown("<br>", unsafe_allow_html=True)
+    col_ts, col_cat = st.columns([1.25, 1.0])
+
+    with col_ts:
+        fig_ts = go.Figure()
+        fig_ts.add_trace(
+            go.Scatter(
+                x=monthly["order_month"],
+                y=monthly["net_revenue"],
+                mode="lines+markers",
+                name="Monthly Net Revenue",
+                line=dict(color="#38BDF8", width=3),
+                fill="tozeroy",
+                fillcolor="rgba(56, 189, 248, 0.12)",
+            )
+        )
+        fig_ts.add_trace(
+            go.Scatter(
+                x=monthly["order_month"],
+                y=monthly["rolling_3m_revenue"],
+                mode="lines",
+                name="3-Month Rolling Avg",
+                line=dict(color="#F59E0B", width=2.5, dash="dash"),
+            )
+        )
+        fig_ts.update_layout(
+            **PLOTLY_LAYOUT,
+            title="Monthly Net Revenue & 3-Month Rolling Trend",
+            xaxis_title="Month",
+            yaxis_title="Net Revenue ($ USD)",
+            legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
+            height=410,
+        )
+        st.plotly_chart(fig_ts, use_container_width=True)
+
+    with col_cat:
+        cat_sorted = cat_eff.sort_values("net_revenue", ascending=True)
+        fig_cat = px.bar(
+            cat_sorted,
+            x="net_revenue",
+            y="sub_category",
+            orientation="h",
+            color="profit_margin_pct",
+            color_continuous_scale="Tealgrn",
+            text=cat_sorted["net_revenue"].apply(lambda v: f"${v/1e3:,.0f}K"),
+            title="Net Revenue & Margin % by Sub-Category",
+            labels={"net_revenue": "Net Revenue ($)", "sub_category": "", "profit_margin_pct": "Margin %"},
+        )
+        fig_cat.update_traces(textposition="outside")
+        fig_cat.update_layout(**PLOTLY_LAYOUT, height=410)
+        st.plotly_chart(fig_cat, use_container_width=True)
+
+# ==============================================================================
+# TAB 2: CLEANSING & IQR INTEGRITY
+# ==============================================================================
+with tab_clean:
+    st.markdown("### Pipeline Audit Trail")
+    a1, a2, a3, a4, a5 = st.columns(5)
+    a1.metric("Raw Records Ingested", f"{report.raw_rows:,}")
+    a2.metric("Duplicates Dropped", f"{report.duplicates_removed:,}")
+    a3.metric("Text Fields Normalized", f"{report.text_fields_normalized:,}")
+    a4.metric("IQR Outliers Flagged", f"{report.total_outliers_removed:,}")
+    a5.metric("Clean Retention Rate", f"{report.retention_rate_pct}%")
+
+    st.markdown("---")
+    c_iqr, c_imp = st.columns([1.2, 1.0])
+
+    with c_iqr:
+        st.markdown("#### IQR Statistical Thresholds ($\text{IQR} = Q_3 - Q_1$)")
+        iqr_df = pd.DataFrame(report.iqr_bounds)
+        st.dataframe(iqr_df, use_container_width=True, hide_index=True)
+
+        fig_box = go.Figure()
+        fig_box.add_trace(
+            go.Box(
+                y=flagged_df["unit_price"],
+                name="Raw (With Outliers)",
+                marker_color="#F43F5E",
+                boxpoints="outliers",
+            )
+        )
+        fig_box.add_trace(
+            go.Box(
+                y=flagged_df.loc[~flagged_df["is_outlier"], "unit_price"],
+                name="Post-IQR Clean",
+                marker_color="#34D399",
+                boxpoints="outliers",
+            )
+        )
+        fig_box.update_layout(
+            **PLOTLY_LAYOUT,
+            title="Unit Price Distribution: Raw vs. Post-IQR Cleansing",
+            yaxis_title="Unit Price ($ USD)",
+            height=360,
+        )
+        st.plotly_chart(fig_box, use_container_width=True)
+
+    with c_imp:
+        st.markdown("#### Deterministic Missing Value Imputation")
+        imp_df = pd.DataFrame(
+            [{"Column": k, "Imputed Count": v} for k, v in report.missing_values_imputed.items()]
+        )
+        fig_imp = px.bar(
+            imp_df,
+            x="Imputed Count",
+            y="Column",
+            orientation="h",
+            color="Imputed Count",
+            color_continuous_scale="Blues",
+            title="Missing Values Resolved via Group-Median / Mode",
+        )
+        fig_imp.update_layout(**PLOTLY_LAYOUT, height=455)
+        st.plotly_chart(fig_imp, use_container_width=True)
+
+# ==============================================================================
+# TAB 3: CUSTOMER PROFILING & EDA
+# ==============================================================================
+with tab_eda:
+    col_hr, col_dist = st.columns(2)
+    with col_hr:
+        fig_hr = px.bar(
+            hourly,
+            x="order_hour",
+            y="orders",
+            color="avg_order_value",
+            color_continuous_scale="Sunsetdark",
+            title="Peak Purchasing Hours (Order Volume & AOV)",
+            labels={"order_hour": "Hour of Day (00–23)", "orders": "Orders", "avg_order_value": "AOV ($)"},
+        )
+        fig_hr.update_layout(**PLOTLY_LAYOUT, height=390)
+        st.plotly_chart(fig_hr, use_container_width=True)
+
+    with col_dist:
+        fig_hist = px.histogram(
+            filtered_df,
+            x="unit_price",
+            color="pricing_tier",
+            nbins=45,
+            barmode="overlay",
+            category_orders={"pricing_tier": TIER_ORDER},
+            title="Unit Price Distribution by Pricing Tier",
+            labels={"unit_price": "Unit Price ($ USD)", "pricing_tier": "Pricing Tier"},
+        )
+        fig_hist.update_layout(**PLOTLY_LAYOUT, height=390)
+        st.plotly_chart(fig_hist, use_container_width=True)
+
+    col_corr, col_tier = st.columns([1.0, 1.2])
+    with col_corr:
+        fig_hm = px.imshow(
+            corr,
+            text_auto=".2f",
+            color_continuous_scale="RdBu_r",
+            zmin=-1,
+            zmax=1,
+            title="Correlation Matrix (Price, Reviews, Conversion & Profit)",
+        )
+        fig_hm.update_layout(**PLOTLY_LAYOUT, height=430)
+        st.plotly_chart(fig_hm, use_container_width=True)
+
+    with col_tier:
+        st.markdown("#### Multi-Index Matrix: Sub-Category × Pricing Tier")
+        st.dataframe(cat_tier, use_container_width=True, height=390, hide_index=True)
+
+    with st.expander("📐 Full Descriptive Statistics (Mean, Median, Variance, Skewness)", expanded=False):
+        st.dataframe(desc_stats, use_container_width=True, hide_index=True)
+
+# ==============================================================================
+# TAB 4: STRATEGIC INSIGHTS & CAPITAL EFFICIENCY
+# ==============================================================================
+with tab_strategy:
+    col_quad, col_recs = st.columns([1.15, 1.0])
+
+    with col_quad:
+        fig_quad = px.scatter(
+            cat_eff,
+            x="turnover_velocity",
+            y="capital_efficiency_ratio",
+            size="net_revenue",
+            color="profit_margin_pct",
+            text="sub_category",
+            color_continuous_scale="Viridis",
+            title="Category Capital Efficiency vs. Turnover Velocity",
+            labels={
+                "turnover_velocity": "Product Turnover Velocity (Units / Avg Stock)",
+                "capital_efficiency_ratio": "Capital Efficiency (Profit / Inventory Cost)",
+                "profit_margin_pct": "Margin %",
+            },
+        )
+        fig_quad.update_traces(textposition="top center")
+        fig_quad.update_layout(**PLOTLY_LAYOUT, height=460)
+        st.plotly_chart(fig_quad, use_container_width=True)
+
+    with col_recs:
+        st.markdown("### Actionable Business Recommendations")
+        for rec in insights["recommendations"]:
+            is_high = rec["priority"].lower() == "high"
+            card_cls = "rec-card-high" if is_high else "rec-card-medium"
+            badge_cls = "badge-high" if is_high else "badge-medium"
+            st.markdown(
+                f"""
+                <div class="rec-card {card_cls}">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.45rem;">
+                        <strong style="font-size:1.02rem; color:#0F172A;">{rec['pillar']}</strong>
+                        <span class="badge {badge_cls}">{rec['priority']} Priority</span>
+                    </div>
+                    <p style="margin:0 0 0.45rem 0; color:#334155; font-size:0.9rem;">
+                        <strong>Finding:</strong> {rec['finding']}
+                    </p>
+                    <p style="margin:0; color:#0284C7; font-size:0.9rem;">
+                        <strong>Recommended Action:</strong> {rec['action']}
+                    </p>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+
+    st.markdown("#### Category Efficiency & Inventory Leaderboard")
+    st.dataframe(cat_eff, use_container_width=True, hide_index=True)
+
+# ==============================================================================
+# TAB 5: PUBLICATION FIGURES & DATA EXPLORER
+# ==============================================================================
+with tab_export:
+    st.markdown("### Publication-Grade Matplotlib & Seaborn Figures")
+    if st.button("🎨 Render & Save Static Figures to exports/figures/"):
+        fig_dir = PROJECT_ROOT / "exports" / "figures"
+        paths = generate_all_figures(filtered_df, monthly, cat_eff, corr, fig_dir)
+        st.success(f"Saved {len(paths)} high-DPI figures to `exports/figures/`.")
+
+    fig_dir = PROJECT_ROOT / "exports" / "figures"
+    existing_figs = sorted(fig_dir.glob("*.png")) if fig_dir.exists() else []
+    if existing_figs:
+        g1, g2 = st.columns(2)
+        for idx, fig_path in enumerate(existing_figs):
+            target_col = g1 if idx % 2 == 0 else g2
+            with target_col:
+                st.image(str(fig_path), caption=fig_path.name, use_container_width=True)
+    else:
+        st.info("Click the button above (or run `python -m src.run_pipeline`) to generate static Matplotlib/Seaborn PNGs.")
+
+    st.markdown("---")
+    st.markdown("### Clean Dataset Explorer & Export")
+    d1, d2 = st.columns(2)
+    with d1:
+        st.download_button(
+            "⬇️ Download Filtered Clean Dataset (CSV)",
+            data=filtered_df.to_csv(index=False).encode("utf-8"),
+            file_name="amazon_electronics_clean.csv",
+            mime="text/csv",
+        )
+    with d2:
+        summary_json = json.dumps(
+            {"cleaning_report": report.to_dict(), "kpis": kpis, "recommendations": insights["recommendations"]},
+            indent=2,
+        )
+        st.download_button(
+            "⬇️ Download Pipeline Summary Report (JSON)",
+            data=summary_json.encode("utf-8"),
+            file_name="pipeline_summary.json",
+            mime="application/json",
+        )
+
+    st.dataframe(filtered_df.head(250), use_container_width=True, height=340)
