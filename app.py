@@ -37,132 +37,215 @@ st.set_page_config(
 
 CUSTOM_CSS = """
 <style>
-/* Crisp Light Executive Theme */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap');
+
+/* Gallery-White Editorial System (HorizonX + Figma Community + Upstream SaaS) */
+html, body, [class*="css"] {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
 .stApp {
-    background: #F8FAFC;
-    color: #0F172A;
-}
-
-/* Sidebar styling */
-[data-testid="stSidebar"] {
     background-color: #FFFFFF;
-    border-right: 1px solid #E2E8F0;
+    color: #111111;
 }
 
-/* Hero Banner */
-.hero-banner {
-    background: linear-gradient(135deg, #EFF6FF 0%, #F0F9FF 55%, #ECFDF5 100%);
-    border: 1px solid #BAE6FD;
-    border-radius: 16px;
-    padding: 1.5rem 2rem;
+/* Sidebar: Calm #F7F7F8 surface with 1px hairline border */
+[data-testid="stSidebar"] {
+    background-color: #F7F7F8;
+    border-right: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+/* Top Editorial Header */
+.editorial-header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 1rem;
+    padding: 1.25rem 0 1.25rem 0;
     margin-bottom: 1.25rem;
-    box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04);
+    border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+}
+.eyebrow-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: #F5F5F7;
+    border: 1px solid rgba(0, 0, 0, 0.08);
+    border-radius: 999px;
+    padding: 0.22rem 0.7rem;
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #555555;
+    margin-bottom: 0.55rem;
 }
 .hero-title {
-    font-size: 1.9rem;
+    font-size: 2.05rem;
     font-weight: 800;
-    letter-spacing: -0.02em;
-    color: #0F172A;
+    letter-spacing: -0.03em;
+    line-height: 1.1;
+    color: #0A0A0A;
     margin: 0 0 0.35rem 0;
 }
 .hero-subtitle {
-    color: #475569;
-    font-size: 0.98rem;
+    color: #6E6E6E;
+    font-size: 0.95rem;
     margin: 0;
 }
 
-/* KPI Cards */
-.kpi-card {
-    background: #FFFFFF;
-    border: 1px solid #E2E8F0;
-    border-radius: 14px;
-    padding: 1.1rem 1.25rem;
-    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
-    transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+/* Dual-Capsule Status Pills (HorizonX + Figma Filter Badge) */
+.capsule-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: center;
 }
-.kpi-card:hover {
-    transform: translateY(-2px);
-    border-color: #0284C7;
-    box-shadow: 0 6px 18px rgba(2, 132, 199, 0.10);
-}
-.kpi-label {
+.capsule-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: #F5F5F7;
+    border: 1px solid rgba(0, 0, 0, 0.08);
+    border-radius: 999px;
+    padding: 0.38rem 0.85rem;
     font-size: 0.78rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: #64748B;
-    margin-bottom: 0.35rem;
-}
-.kpi-value {
-    font-size: 1.65rem;
-    font-weight: 800;
-    color: #0F172A;
-    line-height: 1.2;
-}
-.kpi-delta {
-    font-size: 0.82rem;
     font-weight: 600;
-    margin-top: 0.35rem;
-    color: #059669;
+    color: #111111;
+    font-variant-numeric: tabular-nums;
 }
-.kpi-delta-amber {
-    color: #D97706;
+.capsule-pill-blue {
+    background: rgba(13, 153, 255, 0.08);
+    border-color: rgba(13, 153, 255, 0.30);
+    color: #0D99FF;
+}
+.capsule-pill-mint {
+    background: #DCFCE7;
+    border-color: #BBF7D0;
+    color: #166534;
+}
+.capsule-pill-amber {
+    background: #FEF3C7;
+    border-color: #FDE68A;
+    color: #92400E;
 }
 
-/* Recommendation Cards */
+/* Flat 1px-Bordered Bento KPI Cards with Tabular Numerals */
+.kpi-card {
+    background: #FFFFFF;
+    border: 1px solid rgba(0, 0, 0, 0.08);
+    border-radius: 14px;
+    padding: 1.1rem 1.2rem;
+    transition: border-color 0.18s ease, transform 0.18s ease;
+}
+.kpi-card:hover {
+    border-color: #111111;
+    transform: translateY(-2px);
+}
+.kpi-label {
+    font-size: 0.72rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: #737373;
+    margin-bottom: 0.45rem;
+}
+.kpi-value {
+    font-size: 1.72rem;
+    font-weight: 800;
+    letter-spacing: -0.025em;
+    color: #0A0A0A;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.15;
+}
+.kpi-delta {
+    display: inline-block;
+    font-size: 0.75rem;
+    font-weight: 600;
+    margin-top: 0.5rem;
+    padding: 0.16rem 0.55rem;
+    border-radius: 999px;
+    background: #DCFCE7;
+    color: #166534;
+    font-variant-numeric: tabular-nums;
+}
+.kpi-delta-amber {
+    background: #FEF3C7;
+    color: #92400E;
+}
+.kpi-delta-neutral {
+    background: #F5F5F7;
+    color: #555555;
+}
+
+/* Recommendation Cards (1px hairline + subtle left accent) */
 .rec-card {
     background: #FFFFFF;
-    border: 1px solid #E2E8F0;
-    border-left: 4px solid #0284C7;
+    border: 1px solid rgba(0, 0, 0, 0.08);
+    border-left: 3.5px solid #0D99FF;
     border-radius: 12px;
-    padding: 1.15rem 1.35rem;
-    margin-bottom: 0.9rem;
-    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+    padding: 1.1rem 1.25rem;
+    margin-bottom: 0.85rem;
 }
 .rec-card-high {
-    border-left-color: #059669;
+    border-left-color: #111111;
 }
 .rec-card-medium {
-    border-left-color: #D97706;
+    border-left-color: #0D99FF;
 }
 .badge {
     display: inline-block;
-    padding: 0.18rem 0.55rem;
+    padding: 0.18rem 0.6rem;
     border-radius: 999px;
-    font-size: 0.72rem;
+    font-size: 0.70rem;
     font-weight: 700;
-    letter-spacing: 0.04em;
+    letter-spacing: 0.05em;
     text-transform: uppercase;
 }
 .badge-high {
-    background: #D1FAE5;
-    color: #065F46;
-    border: 1px solid #A7F3D0;
+    background: #111111;
+    color: #FFFFFF;
 }
 .badge-medium {
-    background: #FEF3C7;
-    color: #92400E;
-    border: 1px solid #FDE68A;
+    background: rgba(13, 153, 255, 0.12);
+    color: #0D99FF;
 }
 
-/* Tabs */
+/* Stark Black Active Pill Tabs (HorizonX / Swiss Minimalism) */
 .stTabs [data-baseweb="tab-list"] {
-    gap: 8px;
-    background-color: #FFFFFF;
-    padding: 6px;
-    border-radius: 12px;
-    border: 1px solid #E2E8F0;
-    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.03);
+    gap: 6px;
+    background-color: #F5F5F7;
+    padding: 5px;
+    border-radius: 999px;
+    border: 1px solid rgba(0, 0, 0, 0.06);
+    width: fit-content;
 }
 .stTabs [data-baseweb="tab"] {
-    border-radius: 8px;
-    padding: 8px 16px;
-    color: #475569;
+    border-radius: 999px;
+    padding: 7px 16px;
+    color: #555555;
+    font-size: 0.85rem;
     font-weight: 600;
+    border: none !important;
 }
 .stTabs [aria-selected="true"] {
-    background-color: #EFF6FF !important;
-    color: #0284C7 !important;
+    background-color: #111111 !important;
+    color: #FFFFFF !important;
+}
+.stTabs [data-baseweb="tab-highlight"] {
+    display: none;
+}
+
+/* Monospace metric pills */
+.mono-tag {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.76rem;
+    background: #F5F5F7;
+    border: 1px solid rgba(0, 0, 0, 0.08);
+    padding: 2px 7px;
+    border-radius: 6px;
+    color: #111111;
 }
 </style>
 """
@@ -172,7 +255,7 @@ PLOTLY_LAYOUT = dict(
     template="plotly_white",
     paper_bgcolor="#FFFFFF",
     plot_bgcolor="#FFFFFF",
-    font=dict(family="Inter, sans-serif", color="#0F172A"),
+    font=dict(family="Inter, sans-serif", color="#111111"),
     margin=dict(l=20, r=60, t=52, b=20),
 )
 
@@ -254,14 +337,31 @@ filtered_df = clean_df[
     & clean_df["pricing_tier"].isin(sel_tiers)
 ].copy()
 
-# Hero Header
+# Editorial Header with Dual-Capsule Status Pills
+active_filter_count = (
+    (len(sel_years) < len(all_years))
+    + (len(sel_cats) < len(all_cats))
+    + (len(sel_regions) < len(all_regions))
+    + (len(sel_tiers) < len(available_tiers))
+)
+iqr_pill_cls = "capsule-pill-mint" if apply_iqr else "capsule-pill-amber"
+iqr_pill_text = "IQR 1.5× Active" if apply_iqr else "Raw Outliers Included"
+
 st.markdown(
-    """
-    <div class="hero-banner">
-        <div class="hero-title">Amazon Electronics Sales BI &amp; EDA Pipeline</div>
-        <p class="hero-subtitle">
-            End-to-end data cleansing, IQR statistical integrity, customer behavioral profiling, and strategic capital-efficiency analytics.
-        </p>
+    f"""
+    <div class="editorial-header">
+        <div>
+            <div class="eyebrow-pill">⚡ Amazon Electronics · BI &amp; EDA Pipeline</div>
+            <h1 class="hero-title">Sales Intelligence &amp; Behavioral Analytics</h1>
+            <p class="hero-subtitle">
+                Deterministic data cleansing, IQR statistical integrity, customer profiling, and capital-efficiency insights.
+            </p>
+        </div>
+        <div class="capsule-group">
+            <span class="capsule-pill {iqr_pill_cls}">● {iqr_pill_text}</span>
+            <span class="capsule-pill capsule-pill-blue">Filters Active: {active_filter_count}</span>
+            <span class="capsule-pill">{len(filtered_df):,} / {report.raw_rows:,} rows ({report.retention_rate_pct}%)</span>
+        </div>
     </div>
     """,
     unsafe_allow_html=True,
@@ -357,9 +457,9 @@ with tab_exec:
                 y=monthly["net_revenue"],
                 mode="lines+markers",
                 name="Monthly Net Revenue",
-                line=dict(color="#38BDF8", width=3),
+                line=dict(color="#0D99FF", width=3),
                 fill="tozeroy",
-                fillcolor="rgba(56, 189, 248, 0.12)",
+                fillcolor="rgba(13, 153, 255, 0.08)",
             )
         )
         fig_ts.add_trace(
@@ -368,7 +468,7 @@ with tab_exec:
                 y=monthly["rolling_3m_revenue"],
                 mode="lines",
                 name="3-Month Rolling Avg",
-                line=dict(color="#F59E0B", width=2.5, dash="dash"),
+                line=dict(color="#111111", width=2.2, dash="dash"),
             )
         )
         fig_ts.update_layout(
@@ -548,13 +648,13 @@ with tab_strategy:
                 f"""
                 <div class="rec-card {card_cls}">
                     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.45rem;">
-                        <strong style="font-size:1.02rem; color:#0F172A;">{rec['pillar']}</strong>
+                        <strong style="font-size:1.02rem; color:#0A0A0A;">{rec['pillar']}</strong>
                         <span class="badge {badge_cls}">{rec['priority']} Priority</span>
                     </div>
-                    <p style="margin:0 0 0.45rem 0; color:#334155; font-size:0.9rem;">
+                    <p style="margin:0 0 0.45rem 0; color:#555555; font-size:0.9rem;">
                         <strong>Finding:</strong> {rec['finding']}
                     </p>
-                    <p style="margin:0; color:#0284C7; font-size:0.9rem;">
+                    <p style="margin:0; color:#0D99FF; font-size:0.9rem;">
                         <strong>Recommended Action:</strong> {rec['action']}
                     </p>
                 </div>
