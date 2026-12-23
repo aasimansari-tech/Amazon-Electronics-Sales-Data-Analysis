@@ -247,3 +247,113 @@ def generate_strategic_insights(df: pd.DataFrame) -> dict[str, Any]:
         "kpis": kpis,
         "recommendations": recommendations,
     }
+
+
+def compute_customer_rfm(df: pd.DataFrame) -> tuple[pd.DataFrame, dict[str, Any]]:
+    """Compute customer repeat-buyer & RFM (Recency, Frequency, Monetary) segments."""
+    if "customer_id" not in df.columns or df.empty:
+        empty_df = pd.DataFrame(columns=["segment", "customers", "share_pct", "avg_spend", "total_revenue"])
+        return empty_df, {"unique_customers": 0, "repeat_buyer_rate_pct": 0.0, "avg_customer_ltv": 0.0}
+
+    max_ts = df["order_timestamp"].max()
+    cust = (
+        df.groupby("customer_id")
+        .agg(
+            last_order=("order_timestamp", "max"),
+            frequency=("order_id", "count"),
+            monetary=("net_revenue", "sum"),
+        )
+        .reset_index()
+    )
+    cust["recency_days"] = (max_ts - cust["last_order"]).dt.days
+
+    repeat_mask = cust["frequency"] >= 2
+    median_repeat_spend = float(cust.loc[repeat_mask, "monetary"].median()) if repeat_mask.any() else 0.0
+
+    def _assign_segment(row: pd.Series) -> str:
+        if row["frequency"] == 1:
+            return "One-Time Buyer"
+        if row["frequency"] >= 3 and row["monetary"] >= median_repeat_spend:
+            return "Champions"
+        if row["recency_days"] <= 180:
+            return "Loyal Repeat"
+        return "At-Risk Repeat"
+
+    cust["segment"] = cust.apply(_assign_segment, axis=1)
+
+    summary = (
+        cust.groupby("segment")
+        .agg(
+            customers=("customer_id", "count"),
+            avg_orders=("frequency", "mean"),
+            avg_spend=("monetary", "mean"),
+            total_revenue=("monetary", "sum"),
+        )
+        .reset_index()
+    )
+    total_cust = len(cust)
+    summary["share_pct"] = (summary["customers"] / total_cust * 100.0).round(2)
+    summary[["avg_orders", "avg_spend", "total_revenue"]] = summary[
+        ["avg_orders", "avg_spend", "total_revenue"]
+    ].round(2)
+    summary = summary.sort_values("total_revenue", ascending=False).reset_index(drop=True)
+
+    rfm_kpis = {
+        "unique_customers": int(total_cust),
+        "repeat_buyer_rate_pct": round(float(repeat_mask.sum() / total_cust * 100.0), 2),
+        "avg_customer_ltv": round(float(cust["monetary"].mean()), 2),
+    }
+    return summary, rfm_kpis
+
+
+def simulate_pricing_impact(
+    df: pd.DataFrame,
+    target_tier: str = "All Tiers",
+    proposed_discount_pct: float = 12.0,
+    elasticity: float = 1.35,
+) -> dict[str, float]:
+    """Estimate revenue, unit volume, and profit impact of a pricing/discount change."""
+    subset = df if target_tier == "All Tiers" else df[df["pricing_tier"] == target_tier]
+    if subset.empty:
+        return {
+            "base_revenue": 0.0,
+            "projected_revenue": 0.0,
+            "revenue_delta": 0.0,
+            "base_profit": 0.0,
+            "projected_profit": 0.0,
+            "profit_delta": 0.0,
+            "base_units": 0.0,
+            "projected_units": 0.0,
+            "projected_conv_pct": 0.0,
+        }
+
+    base_units = float(subset["order_quantity"].sum())
+    base_rev = float(subset["net_revenue"].sum())
+    base_cost = float(subset["total_cost"].sum())
+    base_profit = float(subset["profit"].sum())
+    avg_current_disc = float(subset["discount_pct"].mean())
+    base_conv = float(subset["conversion_rate"].mean() * 100.0)
+
+    current_factor = max(1.0 - avg_current_disc / 100.0, 0.25)
+    new_factor = max(1.0 - proposed_discount_pct / 100.0, 0.25)
+    price_ratio = new_factor / current_factor
+
+    # Demand elasticity response
+    volume_multiplier = float(np.clip(price_ratio ** (-elasticity), 0.5, 2.5))
+    projected_units = base_units * volume_multiplier
+    projected_rev = base_rev * price_ratio * volume_multiplier
+    projected_cost = base_cost * volume_multiplier
+    projected_profit = projected_rev - projected_cost
+    projected_conv = min(base_conv * volume_multiplier, 35.0)
+
+    return {
+        "base_revenue": round(base_rev, 2),
+        "projected_revenue": round(projected_rev, 2),
+        "revenue_delta": round(projected_rev - base_rev, 2),
+        "base_profit": round(base_profit, 2),
+        "projected_profit": round(projected_profit, 2),
+        "profit_delta": round(projected_profit - base_profit, 2),
+        "base_units": round(base_units, 0),
+        "projected_units": round(projected_units, 0),
+        "projected_conv_pct": round(projected_conv, 2),
+    }

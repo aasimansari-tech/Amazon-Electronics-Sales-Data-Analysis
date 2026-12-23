@@ -17,10 +17,12 @@ from src.eda_insights import (
     compute_category_efficiency,
     compute_category_tier_matrix,
     compute_correlation_matrix,
+    compute_customer_rfm,
     compute_descriptive_stats,
     compute_hourly_profile,
     compute_monthly_timeseries,
     generate_strategic_insights,
+    simulate_pricing_impact,
 )
 from src.preprocessing import clean_and_preprocess
 from src.visualizations import generate_all_figures
@@ -270,13 +272,60 @@ def load_and_process_synthetic(n_rows: int, seed: int, remove_outliers: bool):
 
 
 @st.cache_data(show_spinner=False)
-def process_uploaded_csv(file_bytes: bytes, remove_outliers: bool):
+def read_uploaded_csv_raw(file_bytes: bytes) -> pd.DataFrame:
     from io import BytesIO
-    raw_df = pd.read_csv(BytesIO(file_bytes))
-    clean_df, flagged_df, report = clean_and_preprocess(
-        raw_df, remove_outliers=remove_outliers
-    )
-    return raw_df, clean_df, flagged_df, report
+    return pd.read_csv(BytesIO(file_bytes))
+
+
+def normalize_uploaded_schema(raw_df: pd.DataFrame) -> pd.DataFrame:
+    """Allow flexible column mapping for arbitrary user-uploaded CSVs."""
+    required_cols = ["order_timestamp", "unit_price", "order_quantity", "sub_category"]
+    missing = [c for c in required_cols if c not in raw_df.columns]
+    cols = list(raw_df.columns)
+
+    if missing:
+        with st.expander("🔗 Map Uploaded CSV Columns to Pipeline Schema", expanded=True):
+            st.info(
+                "Your CSV uses different column names. Map the required fields below to run the pipeline:"
+            )
+            mc1, mc2, mc3, mc4 = st.columns(4)
+            ts_col = mc1.selectbox("Timestamp Column", cols, index=0)
+            price_col = mc2.selectbox("Unit Price Column", cols, index=min(1, len(cols) - 1))
+            qty_col = mc3.selectbox("Order Quantity Column", cols, index=min(2, len(cols) - 1))
+            cat_col = mc4.selectbox("Sub-Category Column", cols, index=min(3, len(cols) - 1))
+
+            mapped = raw_df.rename(
+                columns={
+                    ts_col: "order_timestamp",
+                    price_col: "unit_price",
+                    qty_col: "order_quantity",
+                    cat_col: "sub_category",
+                }
+            ).copy()
+    else:
+        mapped = raw_df.copy()
+
+    # Auto-populate optional columns with sensible defaults if absent
+    n = len(mapped)
+    if "order_id" not in mapped.columns:
+        mapped["order_id"] = [f"CSV-{i:06d}" for i in range(n)]
+    if "customer_id" not in mapped.columns:
+        mapped["customer_id"] = [f"CUST-{i % max(1, n // 2):05d}" for i in range(n)]
+    if "customer_region" not in mapped.columns:
+        mapped["customer_region"] = "North America"
+    if "brand" not in mapped.columns:
+        mapped["brand"] = "Generic"
+    if "discount_pct" not in mapped.columns:
+        mapped["discount_pct"] = 0.0
+    if "unit_cost" not in mapped.columns:
+        mapped["unit_cost"] = pd.to_numeric(mapped["unit_price"], errors="coerce").fillna(50.0) * 0.72
+    if "review_score" not in mapped.columns:
+        mapped["review_score"] = 4.2
+    if "conversion_rate" not in mapped.columns:
+        mapped["conversion_rate"] = 0.06
+    if "stock_on_hand" not in mapped.columns:
+        mapped["stock_on_hand"] = 150
+    return mapped
 
 
 # --- Sidebar ---
@@ -306,8 +355,10 @@ with st.sidebar:
     )
 
 if uploaded_file is not None:
-    raw_df, clean_df, flagged_df, report = process_uploaded_csv(
-        uploaded_file.getvalue(), remove_outliers=apply_iqr
+    uploaded_raw = read_uploaded_csv_raw(uploaded_file.getvalue())
+    raw_df = normalize_uploaded_schema(uploaded_raw)
+    clean_df, flagged_df, report = clean_and_preprocess(
+        raw_df, remove_outliers=apply_iqr
     )
 else:
     raw_df, clean_df, flagged_df, report = load_and_process_synthetic(
@@ -360,7 +411,7 @@ st.markdown(
         <div class="capsule-group">
             <span class="capsule-pill {iqr_pill_cls}">● {iqr_pill_text}</span>
             <span class="capsule-pill capsule-pill-blue">Filters Active: {active_filter_count}</span>
-            <span class="capsule-pill">{len(filtered_df):,} / {report.raw_rows:,} rows ({report.retention_rate_pct}%)</span>
+            <span class="capsule-pill">{len(filtered_df):,} of {report.raw_rows:,} rows ({report.retention_rate_pct}%)</span>
         </div>
     </div>
     """,
@@ -609,6 +660,33 @@ with tab_eda:
         st.markdown("#### Multi-Index Matrix: Sub-Category × Pricing Tier")
         st.dataframe(cat_tier, use_container_width=True, height=390, hide_index=True)
 
+    st.markdown("---")
+    st.markdown("#### 👥 Customer Repeat-Buyer & RFM Segmentation")
+    rfm_df, rfm_kpis = compute_customer_rfm(filtered_df)
+    r1, r2, r3 = st.columns(3)
+    r1.metric("Unique Customers", f"{rfm_kpis['unique_customers']:,}")
+    r2.metric("Repeat Buyer Rate", f"{rfm_kpis['repeat_buyer_rate_pct']}%")
+    r3.metric("Avg Customer Lifetime Value", f"${rfm_kpis['avg_customer_ltv']:,.2f}")
+
+    rc1, rc2 = st.columns([1.0, 1.15])
+    with rc1:
+        fig_rfm = px.bar(
+            rfm_df.sort_values("total_revenue", ascending=True),
+            x="total_revenue",
+            y="segment",
+            orientation="h",
+            color="share_pct",
+            color_continuous_scale="Blues",
+            text=rfm_df.sort_values("total_revenue", ascending=True)["share_pct"].apply(lambda v: f"{v:.1f}%"),
+            title="Revenue & Share by Customer RFM Segment",
+            labels={"total_revenue": "Total Net Revenue ($)", "segment": "", "share_pct": "Customer Share %"},
+        )
+        fig_rfm.update_traces(textposition="outside")
+        fig_rfm.update_layout(**PLOTLY_LAYOUT, height=330)
+        st.plotly_chart(fig_rfm, use_container_width=True)
+    with rc2:
+        st.dataframe(rfm_df, use_container_width=True, hide_index=True, height=310)
+
     with st.expander("📐 Full Descriptive Statistics (Mean, Median, Variance, Skewness)", expanded=False):
         st.dataframe(desc_stats, use_container_width=True, hide_index=True)
 
@@ -629,8 +707,8 @@ with tab_strategy:
             color_continuous_scale="Viridis",
             title="Category Capital Efficiency vs. Turnover Velocity",
             labels={
-                "turnover_velocity": "Product Turnover Velocity (Units / Avg Stock)",
-                "capital_efficiency_ratio": "Capital Efficiency (Profit / Inventory Cost)",
+                "turnover_velocity": "Product Turnover Velocity (Units per Avg Stock)",
+                "capital_efficiency_ratio": "Capital Efficiency (Profit per Inventory Cost)",
                 "profit_margin_pct": "Margin %",
             },
         )
@@ -661,6 +739,43 @@ with tab_strategy:
                 """,
                 unsafe_allow_html=True,
             )
+
+    st.markdown("---")
+    st.markdown("### 🎛️ Interactive What-If Pricing & Discount Simulator")
+    sim_col1, sim_col2, sim_col3 = st.columns(3)
+    sim_tier = sim_col1.selectbox(
+        "Target Pricing Tier",
+        ["All Tiers"] + [t for t in TIER_ORDER if t in filtered_df["pricing_tier"].unique()],
+    )
+    sim_discount = sim_col2.slider("Proposed Discount (%)", 0, 35, 15, step=1)
+    sim_elasticity = sim_col3.slider("Price Elasticity Assumption", 0.5, 2.5, 1.35, step=0.05)
+
+    sim = simulate_pricing_impact(
+        filtered_df,
+        target_tier=sim_tier,
+        proposed_discount_pct=float(sim_discount),
+        elasticity=float(sim_elasticity),
+    )
+    sm1, sm2, sm3, sm4 = st.columns(4)
+    sm1.metric(
+        "Projected Net Revenue",
+        f"${sim['projected_revenue']:,.0f}",
+        delta=f"${sim['revenue_delta']:+,.0f}",
+    )
+    sm2.metric(
+        "Projected Gross Profit",
+        f"${sim['projected_profit']:,.0f}",
+        delta=f"${sim['profit_delta']:+,.0f}",
+    )
+    sm3.metric(
+        "Projected Units Sold",
+        f"{sim['projected_units']:,.0f}",
+        delta=f"{sim['projected_units'] - sim['base_units']:+,.0f} units",
+    )
+    sm4.metric(
+        "Projected Conversion Rate",
+        f"{sim['projected_conv_pct']:.2f}%",
+    )
 
     st.markdown("#### Category Efficiency & Inventory Leaderboard")
     st.dataframe(cat_eff, use_container_width=True, hide_index=True)

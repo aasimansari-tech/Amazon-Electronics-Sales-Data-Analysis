@@ -10,10 +10,12 @@ from src.eda_insights import (
     compute_category_efficiency,
     compute_category_tier_matrix,
     compute_correlation_matrix,
+    compute_customer_rfm,
     compute_descriptive_stats,
     compute_hourly_profile,
     compute_monthly_timeseries,
     generate_strategic_insights,
+    simulate_pricing_impact,
 )
 from src.preprocessing import clean_and_preprocess, compute_iqr_bounds
 from src.visualizations import generate_all_figures
@@ -71,3 +73,19 @@ def test_eda_and_visualizations(tmp_path):
     assert len(fig_paths) == 4
     for p in fig_paths.values():
         assert p.exists() and p.stat().st_size > 0
+
+
+def test_rfm_and_pricing_simulator():
+    raw_df = generate_raw_sales_data(n_rows=1000, seed=99)
+    clean_df, _, _ = clean_and_preprocess(raw_df, remove_outliers=True)
+
+    rfm_df, rfm_kpis = compute_customer_rfm(clean_df)
+    assert not rfm_df.empty
+    assert rfm_kpis["unique_customers"] > 0
+    assert 0.0 <= rfm_kpis["repeat_buyer_rate_pct"] <= 100.0
+
+    sim = simulate_pricing_impact(
+        clean_df, target_tier="All Tiers", proposed_discount_pct=20.0, elasticity=1.4
+    )
+    assert sim["projected_units"] >= sim["base_units"]
+    assert sim["projected_revenue"] > 0
